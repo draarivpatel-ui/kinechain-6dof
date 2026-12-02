@@ -33,6 +33,7 @@ test('skip link target is keyboard focusable', () => {
   assert.ok(hiddenRule, 'missing skip-link rule');
   assert.doesNotMatch(hiddenRule[1], /left:\s*-/);
   assert.match(hiddenRule[1], /width:\s*1px/);
+  assert.match(hiddenRule[1], /margin:\s*0/);
   assert.match(hiddenRule[1], /clip-path:\s*inset\(50%\)/);
   const focusRule = h.css.match(/\.skip-link:focus\s*\{([^}]*)\}/);
   assert.ok(focusRule, 'missing skip-link focus rule');
