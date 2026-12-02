@@ -733,6 +733,12 @@ test('validateURDF ignores markup inside comments and requires real links', () =
   assert.equal(K.validateURDF(K.exportURDF(K.UR5E)).valid, true);
 });
 
+test('validateURDF handles repeated unmatched comment openings quickly', () => {
+  const start = Date.now();
+  assert.equal(K.validateURDF('<!--'.repeat(30000)).valid, false);
+  assert.ok(Date.now() - start < 1000, 'comment stripping took ' + (Date.now() - start) + 'ms');
+});
+
 test('extractDHRows cannot be inflated by appended comments', () => {
   const xml = K.exportURDF(K.PUMA_560);
   const poisoned = xml + '<!-- evil: a=9 alpha=9 d=9 theta=9 -->';
