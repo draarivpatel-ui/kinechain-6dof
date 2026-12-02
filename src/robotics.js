@@ -1754,13 +1754,33 @@
     return L.join('\n') + '\n';
   }
 
+  function stripXmlComments(text) {
+    const parts = [];
+    let position = 0;
+    while (position < text.length) {
+      const start = text.indexOf('<!--', position);
+      if (start === -1) {
+        parts.push(text.slice(position));
+        return parts.join('');
+      }
+      const end = text.indexOf('-->', start + 4);
+      if (end === -1) {
+        parts.push(text.slice(position));
+        return parts.join('');
+      }
+      parts.push(text.slice(position, start));
+      position = end + 3;
+    }
+    return parts.join('');
+  }
+
   // Lightweight sanity pass over an exported document: it must be a
   // single root element with matched link and joint tags. Self-closing
   // elements such as <link name="world"/> count as their own close.
   function validateURDF(xml) {
     // Strip comments so injected markup inside <!-- --> cannot inflate the
     // counts, then require at least one real link besides the robot shell.
-    const raw = String(xml).replace(/<!--[\s\S]*?-->/g, '');
+    const raw = stripXmlComments(String(xml));
     const links = (raw.match(/<link\b/g) || []).length;
     const linkClose = (raw.match(/<\/link>/g) || []).length;
     const linkSelf = (raw.match(/<link\b[^>]*\/>/g) || []).length;
