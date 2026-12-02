@@ -676,6 +676,9 @@ test('joint-state snapshot is documented as custom XML, not URDF or native ROS',
   assert.match(readme, /custom XML joint-state snapshot/i);
   assert.match(readme, /not a URDF `<robot>` document or a native ROS\s+JointState message/i);
   assert.doesNotMatch(readme, /URDF joint-state/i);
+  const smoke = readFileSync(new URL('../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
+  assert.match(smoke, /npm install --no-save --no-audit --no-fund playwright@1\.65\.1/);
+  assert.doesNotMatch(smoke, /omniroute|npm\s+root|createRequire/);
 });
 
 test('exportBundle checksums match the emitted artefacts', () => {
