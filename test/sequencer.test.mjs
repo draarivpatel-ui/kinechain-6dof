@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const K = require('../src/robotics.js');
@@ -665,6 +666,16 @@ test('jointStateXML lists every joint with position', () => {
   }
   assert.ok(xml.includes('position="0.6"'));
   assert.ok(xml.startsWith('<?xml'));
+});
+
+test('joint-state snapshot is documented as custom XML, not URDF or native ROS', () => {
+  const xml = K.jointStateXML(PUMA, [0, 0, 0, 0, 0, 0]);
+  assert.match(xml, /<joint_state[\s>]/);
+  assert.doesNotMatch(xml, /<robot[\s>]/);
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /custom XML joint-state snapshot/i);
+  assert.match(readme, /not a URDF `<robot>` document or a native ROS\s+JointState message/i);
+  assert.doesNotMatch(readme, /URDF joint-state/i);
 });
 
 test('exportBundle checksums match the emitted artefacts', () => {

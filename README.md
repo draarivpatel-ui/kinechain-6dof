@@ -36,8 +36,9 @@ no build step, no packages and no network requests.
   trajectory scrubber.
 - Export a portable bundle in one click: verified trajectory JSON with
   waypoint metadata and solve status, a CSV joint-angle table, a basic
-  G-code toolpath and a URDF joint-state snapshot, each with a SHA-256
-  checksum computed by a built-in pure JS implementation.
+  G-code toolpath and a custom XML joint-state snapshot whose joint names
+  align with the URDF export, each with a SHA-256 checksum computed by a
+  built-in pure JS implementation.
 - Run the in-page self-test battery (FK/IK round trip, Jacobian finite
   difference parity below 1e-5, singular manipulability collapse, floor
   clearance, hash recovery and more) without a test runner.
@@ -65,8 +66,8 @@ page runs. Its modules cover:
   floor-clearance and collision warnings;
 - a singularity risk index, velocity ellipsoid computation and planar
   projection;
-- deterministic exports: trajectory JSON/CSV, G-code, URDF joint states
-  and SHA-256 checksums;
+- deterministic exports: trajectory JSON/CSV, G-code, custom joint-state
+  XML and SHA-256 checksums;
 - URL hash state serialisation and the in-page self-test battery;
 - sphere collision checking, link sampling and clearance profiles;
 - URDF export with a built-in validator.
@@ -85,14 +86,44 @@ Run the test suite (Node 22+, no packages to install):
 npm test
 ```
 
-Verified on MSI: 383 tests, 383 passing, 0 failures. The suite covers transform
+Verified on MSI: 384 tests, 384 passing, 0 failures with Node v26.13.1 and
+npm 11.20.0. These are Node tests; UI coverage uses DOM and Canvas doubles,
+not a real browser. The suite covers transform
 and quaternion identities, forward kinematics against hand-checked poses,
 Jacobian analytical versus central finite-difference parity below 1e-5,
 manipulability properties, singularity detection at elbow and wrist
 alignments, IK convergence and joint limits, cubic spline and trapezoidal
 boundary conditions, waypoint IK chaining, dwell holds, floor-clearance
 and collision flags, deterministic export checksums, URL hash recovery,
-URDF round-trip validation, malformed-input hardening, deterministic export metadata, and page-level accessibility invariants.
+URDF structural validation, malformed-input hardening, deterministic export metadata, and page-level accessibility invariants.
+
+The URDF exporter is validated for lightweight XML tag structure and DH-row
+recovery inside this project. That is not independent ROS semantic
+interoperability validation. The joint-state snapshot is custom XML with a
+`<joint_state>` root, not a URDF `<robot>` document or a native ROS
+JointState message.
+
+## Optional real-browser smoke audit
+
+`npm run audit` is separate real-browser evidence and is not part of
+`npm test`. The app itself has zero runtime dependencies, but the audit
+requires Playwright and a Chromium executable, intentionally not vendored in
+this zero-dependency project. In a clean clone install them without changing
+`package.json`:
+
+```sh
+npm install --no-save --no-audit --no-fund playwright@1.65.1
+npx playwright install chromium-headless-shell
+npm run audit
+```
+
+The audit first tries an installed Chrome channel and falls back to the
+bundled Chromium headless shell. On Linux, Chromium also needs its system
+shared libraries. With sudo, `npx playwright install-deps chromium` installs
+them. On the unprivileged Ubuntu 24.04 WSL image used for MSI verification,
+the no-sudo bootstrap downloads `libnspr4`, `libnss3` and `libasound2t64`
+with `apt-get download`, extracts them with `dpkg-deb` into a local root,
+and prepends that root's `usr/lib/x86_64-linux-gnu` to `LD_LIBRARY_PATH`.
 
 ## License
 
