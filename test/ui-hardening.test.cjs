@@ -29,6 +29,15 @@ test('skip link target is keyboard focusable', () => {
   const h = fresh();
   const main = h.document.getElementById('workbench');
   assert.equal(main.getAttribute('tabindex'), '-1');
+  const hiddenRule = h.css.match(/\.skip-link\s*\{([^}]*)\}/);
+  assert.ok(hiddenRule, 'missing skip-link rule');
+  assert.doesNotMatch(hiddenRule[1], /left:\s*-/);
+  assert.match(hiddenRule[1], /width:\s*1px/);
+  assert.match(hiddenRule[1], /clip-path:\s*inset\(50%\)/);
+  const focusRule = h.css.match(/\.skip-link:focus\s*\{([^}]*)\}/);
+  assert.ok(focusRule, 'missing skip-link focus rule');
+  assert.match(focusRule[1], /clip-path:\s*none/);
+  assert.match(focusRule[1], /left:\s*8px/);
   h.dispose();
 });
 
