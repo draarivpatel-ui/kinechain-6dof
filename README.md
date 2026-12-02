@@ -6,7 +6,7 @@ kinematics, singularity analysis, quintic minimum-jerk trajectories and a
 ROS URDF exporter, all computed locally by one zero-dependency engine with
 no build step, no packages and no network requests.
 
-**Live demo:** [https://aariv.me/kinechain-6dof/](https://aariv.me/kinechain-6dof/)
+**Live demo:** [https://aariv.xyz/kinechain-6dof/](https://aariv.xyz/kinechain-6dof/)
 
 ## The workbench
 
