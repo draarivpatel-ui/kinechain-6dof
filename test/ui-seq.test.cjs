@@ -149,6 +149,27 @@ test('cubic plan reports segments, convergence and floor state', () => {
   h.dispose();
 });
 
+test('sequencer status presents sampled joint-limit warnings', () => {
+  const h = fresh();
+  try {
+    add3(h);
+    const K = h.sandbox.KineChain;
+    const planSequence = K.planWaypointSequence;
+    K.planWaypointSequence = (robot, points, options) => {
+      assert.equal(options.validate, true);
+      const result = planSequence(robot, points, { ...options, floorZ: -10 });
+      result.warnings = [{ kind: 'joint-limit' }];
+      return result;
+    };
+    h.get('seqPlanBtn').click();
+    assert.match(h.get('seqStatus').textContent, /Sampled trajectory.*joint-limit/i);
+    assert.match(h.get('statusLine').className, /warn/);
+    assert.deepEqual(h.errors, []);
+  } finally {
+    h.dispose();
+  }
+});
+
 test('plan updates the scrub range and risk strip', () => {
   const h = fresh();
   add3(h);

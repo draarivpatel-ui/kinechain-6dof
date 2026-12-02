@@ -341,12 +341,61 @@ test('planWaypointSequence dwell time extends the total time', () => {
   close(held.plan.totalTime, plain.plan.totalTime + 0.8, 1e-9);
 });
 
-test('planWaypointSequence dwell holds the pose constant', () => {
-  const res = K.planWaypointSequence(PUMA, [{ t: [0.5, 0, 0.3], dwell: 0.7 }, { t: [0.5, -0.2, 0.4] }], { mode: 'trapezoid' });
-  const a = res.plan.sample(0.2).q;
-  const b = res.plan.sample(0.5).q;
-  vecClose(a, b, 1e-9);
+for (const mode of ['trapezoid', 'cubic', 'quintic']) {
+  for (const [label, points, holdIndices] of [
+    ['initial', [{ t: REACHABLE[0], dwell: 0.7 }, { t: REACHABLE[4] }], [0]],
+    ['internal and final', [{ t: REACHABLE[0] }, { t: REACHABLE[1], dwell: 0.7 }, { t: REACHABLE[4], dwell: 0.4 }], [1, 3]],
+    ['consecutive', [{ t: REACHABLE[0], dwell: 0.7 }, { t: REACHABLE[0], dwell: 0.4 }], [0, 2]]
+  ]) {
+    test(`planWaypointSequence ${mode} keeps ${label} dwells stopped`, () => {
+      const res = K.planWaypointSequence(PUMA, points, { mode });
+      assert.equal(res.allSolved, true);
+      for (const index of holdIndices) {
+        const seg = res.plan.segments[index];
+        close(seg.duration, index === holdIndices.at(-1) && points.at(-1).dwell ? points.at(-1).dwell : 0.7);
+        for (let i = 0; i <= 70; i++) {
+          const t = i === 70 ? seg.t1 : seg.t0 + seg.duration * i / 70;
+          const sample = res.plan.sample(t);
+          vecClose(sample.q, seg.from, 1e-12);
+          vecClose(sample.dq, K.zeros(PUMA.dof), 1e-10);
+          if (i > 0 && i < 70) vecClose(sample.ddq, K.zeros(PUMA.dof), 1e-10);
+        }
+        for (const t of [seg.t0 - 1e-7, seg.t1 + 1e-7]) {
+          vecClose(res.plan.sample(t).q, seg.from, 1e-8);
+          vecClose(res.plan.sample(t).dq, K.zeros(PUMA.dof), 1e-5);
+        }
+      }
+    });
+  }
+}
+
+test('sampled cubic validation catches overshoot between legal joint knots', () => {
+  const robot = K.createRobot({ name: 'bounded-joint', links: [{ a: 1, lo: -1, hi: 1, velocity: 3 }] });
+  const plan = K.planJointTrajectory(robot, [[0], [1], [1], [0]], { mode: 'cubic', durations: [1, 1, 1], validate: true });
+  close(plan.sample(1.5).q[0], 1.25);
+  assert.equal(plan.validity.inLimits, false);
+  assert.ok(plan.validity.violations.some(v => v.kind === 'position' && v.value > 1));
 });
+
+test('default sequencer surfaces sampled joint-limit overshoot warnings', () => {
+  const robot = K.createRobot({ name: 'bounded-joint', links: [{ a: 1, lo: -1, hi: 1, velocity: 3 }] });
+  const points = [[1, 0, 0], [Math.cos(1), Math.sin(1), 0], [Math.cos(1), Math.sin(1), 0], [1, 0, 0]];
+  const res = K.planWaypointSequence(robot, points, { mode: 'cubic', weightRotation: 0, useLimits: false, floorZ: -10 });
+  assert.equal(res.allSolved, true);
+  assert.ok(res.waypoints.every(w => w.q[0] >= -1 && w.q[0] <= 1));
+  assert.ok(res.plan.validity);
+  assert.equal(res.plan.validity.inLimits, false);
+  assert.ok(res.warnings.some(w => w.kind === 'joint-limit'));
+});
+
+for (const mode of ['trapezoid', 'cubic', 'quintic']) {
+  test(`default sequencer validates the sampled ${mode} trajectory`, () => {
+    const res = K.planWaypointSequence(PUMA, REACHABLE.slice(0, 2), { mode });
+    assert.ok(res.plan.validity);
+    assert.ok(res.plan.validity.sampleCount >= 9);
+    assert.equal(res.plan.validity.note, 'sampled trajectory validation');
+  });
+}
 
 test('planWaypointSequence supports all three interpolator modes', () => {
   for (const mode of ['cubic', 'trapezoid', 'quintic']) {

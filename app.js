@@ -561,7 +561,8 @@
       if (state.seq.wps.length < 2) { fail('Add at least two waypoints.'); return; }
       const result = K.planWaypointSequence(state.robot, state.seq.wps, {
         mode: els.seqMode.value,
-        obstacles: obstacleList()
+        obstacles: obstacleList(),
+        validate: true
       });
       state.lastSeq = result;
       state.plan = result.plan;
@@ -574,14 +575,16 @@
       const ikWarn = result.warnings.filter(w => w.kind === 'ik').length;
       const floorWarn = result.warnings.filter(w => w.kind === 'floor').length;
       const colWarn = result.warnings.filter(w => w.kind === 'collision').length;
+      const limitWarn = result.warnings.some(w => w.kind === 'joint-limit');
       els.seqStatus.textContent =
         result.plan.segments.length + ' segments over ' + fmt(result.plan.totalTime, 2) + ' s via ' + result.mode + '. ' +
         (result.allSolved ? 'All ' + result.waypoints.length + ' waypoint solves converged. ' :
           ikWarn + ' waypoint solve(s) used best-effort IK. ') +
         (floorWarn ? 'Floor strikes detected (min z ' + fmt(result.floor.minZ, 3) + ' m). ' : 'Floor clear. ') +
         (colWarn ? colWarn + ' obstacle contact(s). ' : '') +
+        (limitWarn ? 'Sampled trajectory joint-limit violations detected. ' : 'Sampled trajectory joint positions within limits. ') +
         'Min manipulability ' + fmt(result.minManipulability, 4) + '.';
-      els.statusLine.className = 'status-line ' + (ikWarn || floorWarn || colWarn ? 'warn' : 'ok');
+      els.statusLine.className = 'status-line ' + (ikWarn || floorWarn || colWarn || limitWarn ? 'warn' : 'ok');
       els.statusLine.textContent = els.seqStatus.textContent;
       updateHash();
     } catch (e) {

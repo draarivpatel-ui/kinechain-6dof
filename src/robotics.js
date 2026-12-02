@@ -1487,7 +1487,7 @@
       violations: violations,
       collisions: collisions,
       sampleCount: count + 1,
-      note: 'sampled quintic trajectory validation'
+      note: 'sampled trajectory validation'
     };
   }
 
@@ -2143,12 +2143,25 @@
     const knotTimes = [0];
     for (const T of durations) knotTimes.push(knotTimes[knotTimes.length - 1] + T);
 
+    const holds = new Set(o.holdSegments || []);
+    for (const s of holds) {
+      if (!Number.isInteger(s) || s < 0 || s >= durations.length || !pts[s].every((q, j) => q === pts[s + 1][j])) {
+        throw new RangeError('hold segment must join identical joint waypoints');
+      }
+    }
     let splines = null;
     if (mode === 'cubic') {
       splines = [];
-      for (let j = 0; j < n; j++) {
-        const ys = pts.map(p => p[j]);
-        splines.push(cubicSpline1D(knotTimes, ys, {}));
+      // Equal knots alone do not define a hold; marked holds split the C2 motion runs at rest.
+      for (let s = 0; s < durations.length;) {
+        if (holds.has(s)) { s++; continue; }
+        const start = s;
+        while (s < durations.length && !holds.has(s)) s++;
+        const run = [];
+        for (let j = 0; j < n; j++) {
+          run.push(cubicSpline1D(knotTimes.slice(start, s + 1), pts.slice(start, s + 1).map(p => p[j]), {}));
+        }
+        for (let k = start; k < s; k++) splines[k] = run;
       }
     }
     const profile = (mode === 'trapezoid' || mode === 'trapezoidal') ? trapezoidProfile({ blend: blend }) : null;
@@ -2160,9 +2173,13 @@
       for (let s = 0; s < durations.length; s++) {
         if (tt <= knotTimes[s + 1]) { segIndex = s; break; }
       }
+      if (holds.has(segIndex + 1) && tt === knotTimes[segIndex + 1]) segIndex++;
+      if (holds.has(segIndex)) {
+        return { t: tt, q: pts[segIndex].slice(), dq: v, ddq: a, segment: segIndex };
+      }
       if (splines) {
         for (let j = 0; j < n; j++) {
-          const r = splines[j].eval(tt);
+          const r = splines[segIndex][j].eval(tt);
           q[j] = r.position;
           v[j] = r.velocity;
           a[j] = r.accel;
@@ -2310,15 +2327,19 @@
     // zero distance segment of exactly dwell seconds after arriving.
     const jq = [chain[0].q];
     const durs = [];
+    const holds = [];
     const dwellOf = i => (Number.isFinite(pts[i].dwell) && pts[i].dwell > 0 ? pts[i].dwell : 0);
-    if (dwellOf(0) > 0) { jq.push(chain[0].q); durs.push(dwellOf(0)); }
+    if (dwellOf(0) > 0) { holds.push(durs.length); jq.push(chain[0].q); durs.push(dwellOf(0)); }
     for (let i = 1; i < chain.length; i++) {
       jq.push(chain[i].q);
       durs.push(0);
-      if (dwellOf(i) > 0) { jq.push(chain[i].q); durs.push(dwellOf(i)); }
+      if (dwellOf(i) > 0) { holds.push(durs.length); jq.push(chain[i].q); durs.push(dwellOf(i)); }
     }
-    const plan = planJointTrajectory(r, jq, Object.assign({}, o, { durations: durs }));
+    const plan = planJointTrajectory(r, jq, Object.assign({ validate: true }, o, { durations: durs, holdSegments: holds }));
     const warnings = [];
+    if (plan.validity && !plan.validity.inLimits) {
+      warnings.push({ kind: 'joint-limit', violations: plan.validity.violations.filter(v => v.kind === 'position' || v.kind === 'nonfinite'), sampleCount: plan.validity.sampleCount });
+    }
     const warnCount = {};
     const warn = entry => {
       warnCount[entry.kind] = (warnCount[entry.kind] || 0) + 1;

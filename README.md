@@ -20,11 +20,15 @@ no build step, no packages and no network requests.
 - Plan a quintic pick-and-place trajectory and scrub it along its timeline,
   then download the model as URDF or the run as JSON and CSV.
 - Queue up to twelve end-effector waypoints in the sequencer, each with an
-  optional dwell hold, and play them through as a C2 cubic spline, a
-  trapezoidal velocity profile or a quintic path. The sequencer chains
-  position IK solve to solve so the arm stays in one branch, and reports
-  unconverged targets, joint-limit, floor-clearance and obstacle contacts
-  as honest warnings.
+  optional dwell hold, and play them through as a cubic spline, a
+  trapezoidal velocity profile or a quintic path. Cubic motion runs are C2
+  internally and stop at dwell boundaries; holds keep a constant joint pose
+  with zero velocity, while acceleration can jump at cubic hold boundaries.
+  The sequencer chains position IK solve to solve so the arm stays in one
+  branch, and reports unconverged targets plus sampled trajectory joint-limit,
+  floor-clearance and obstacle-contact warnings. Sampled trajectory validation
+  is enabled by default; it is not continuous validation or a hardware-safety
+  guarantee.
 - Watch the live singularity risk monitor: Yoshikawa manipulability plus
   the sigma ratio fold into a four-band colour code on the stats, the
   reach envelope ring and the end marker in both views, a velocity
@@ -81,7 +85,7 @@ Run the test suite (Node 22+, no packages to install):
 npm test
 ```
 
-Verified: 368 tests, 368 passing, 0 failures. The suite covers transform
+Verified on MSI: 382 tests, 382 passing, 0 failures. The suite covers transform
 and quaternion identities, forward kinematics against hand-checked poses,
 Jacobian analytical versus central finite-difference parity below 1e-5,
 manipulability properties, singularity detection at elbow and wrist
