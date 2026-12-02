@@ -85,7 +85,7 @@ Run the test suite (Node 22+, no packages to install):
 npm test
 ```
 
-Verified on MSI: 382 tests, 382 passing, 0 failures. The suite covers transform
+Verified on MSI: 383 tests, 383 passing, 0 failures. The suite covers transform
 and quaternion identities, forward kinematics against hand-checked poses,
 Jacobian analytical versus central finite-difference parity below 1e-5,
 manipulability properties, singularity detection at elbow and wrist
