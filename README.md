@@ -86,7 +86,7 @@ Run the test suite (Node 22+, no packages to install):
 npm test
 ```
 
-Verified on MSI: 384 tests, 384 passing, 0 failures with Node v26.13.1 and
+Verified in a Linux CI / headless Node test environment: 384 tests, 384 passing, 0 failures with Node v26.13.1 and
 npm 11.20.0. These are Node tests; UI coverage uses DOM and Canvas doubles,
 not a real browser. The suite covers transform
 and quaternion identities, forward kinematics against hand-checked poses,
@@ -120,7 +120,7 @@ npm run audit
 The audit first tries an installed Chrome channel and falls back to the
 bundled Chromium headless shell. On Linux, Chromium also needs its system
 shared libraries. With sudo, `npx playwright install-deps chromium` installs
-them. On the unprivileged Ubuntu 24.04 WSL image used for MSI verification,
+them. On an unprivileged Ubuntu 24.04 Linux CI image,
 the no-sudo bootstrap downloads `libnspr4`, `libnss3` and `libasound2t64`
 with `apt-get download`, extracts them with `dpkg-deb` into a local root,
 and prepends that root's `usr/lib/x86_64-linux-gnu` to `LD_LIBRARY_PATH`.
