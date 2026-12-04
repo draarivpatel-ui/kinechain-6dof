@@ -109,6 +109,18 @@ code, kbd, .readout, .stat strong, output, .badge, textarea { font-family: ui-mo
 .problem { grid-column: 1; grid-row: 1; min-width: 0; }
 .problem h2 { margin-bottom: 6px; }
 .problem p { font-size: 0.9rem; line-height: 1.5; }
+/* Judge demo: the button sits under the problem statement, the proof card
+   opens beneath it and never moves the arm views beside it. */
+.judge-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.judge-demo-status { flex: 1 1 150px; min-width: 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+.judge-proof { margin-top: 12px; padding: 12px 14px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+.judge-proof h3 { margin-bottom: 8px; }
+.judge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px; margin: 0; }
+.judge-grid dt { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.judge-grid dd { margin: 2px 0 0; font-size: 0.8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.judge-verdict { margin-top: 10px; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
+.judge-verdict.pass { color: var(--ok); }
+.judge-verdict.review { color: var(--risk-crit); }
 .controls-panel { grid-column: 1; grid-row: 2; padding: 16px; position: sticky; top: 12px; max-height: calc(100vh - 2rem); overflow-y: auto; }
 @media (max-width: 980px) { .controls-panel { position: static; max-height: none; overflow-y: visible; } }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }

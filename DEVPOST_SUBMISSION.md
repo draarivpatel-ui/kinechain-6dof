@@ -44,7 +44,12 @@ asked to follow.
 - An in-page self-test battery of ten checks, and bookmarks that keep robot,
   joint pose, waypoints and interpolator in the URL.
 - The page states the problem it solves in one paragraph at the top of the
-  workbench.
+  workbench, beside a **Run 30s Judge Demo** button. One press moves the arm
+  from its opening pose to the singular zero pose, solves a Cartesian target
+  with inverse kinematics, plans the pick-and-place path and scrubs along it,
+  then runs the self-test battery. A live proof card reports what the engine
+  returned at each step and closes with a pass or review verdict over six
+  computed checks.
 
 Everything is computed in the page. A Content Security Policy forbids network
 connections, and the page loads no remote resource.
@@ -161,9 +166,27 @@ errors, network requests and element positions.
 
 ## Judge demo
 
-1. Open <https://aariv.xyz/kinechain-6dof/>. The arm is already bent in the
-   side and top views, the status line reads "Pose is regular", and the risk
-   meter is in the watch band.
+The guided route takes about half a minute.
+
+1. **0 to 6 seconds:** Open <https://aariv.xyz/kinechain-6dof/>. Read the
+   problem statement at the top of the workbench, then press
+   **Run 30s Judge Demo** once.
+2. **6 to 20 seconds:** The arm returns to its opening pose, straightens to the
+   zero pose, moves to a solved Cartesian target, then follows the planned
+   pick-and-place path while the status line reads the risk at each point. The
+   live proof card fills in as each step completes. Press the button again to
+   skip the remaining pauses.
+3. **20 to 30 seconds:** Read the proof card. It gives the opening pose's
+   manipulability and risk band, the zero pose's singularity, the inverse
+   kinematics iteration count and residual, the planned segments and duration,
+   where risk peaks along the path and how many samples read critical, and the
+   self-test count, all computed during that run.
+
+The same steps by hand:
+
+1. The page opens with the arm already bent in the side and top views, the
+   status line reads "Pose is regular", and the risk meter is in the watch
+   band.
 2. Press **Home (zero)**. The arm straightens, the Singularity card reads
    "wrist", and the risk meter turns critical at 1.00.
 3. Choose **UR5e** and then **SCARA-4** in the Robot menu. Each opens on its

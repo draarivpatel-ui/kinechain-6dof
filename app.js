@@ -27,7 +27,10 @@
     exportUrdfBtn: $('exportUrdfBtn'), dlUrdfBtn: $('dlUrdfBtn'), dlJsonBtn: $('dlJsonBtn'), dlCsvBtn: $('dlCsvBtn'),
     dlWpJsonBtn: $('dlWpJsonBtn'), dlGcodeBtn: $('dlGcodeBtn'), selfTestBtn: $('selfTestBtn'),
     selfTestOut: $('selfTestOut'), checksumOut: $('checksumOut'),
-    errorStatus: $('errorStatus'), footNote: $('footNote')
+    errorStatus: $('errorStatus'), footNote: $('footNote'),
+    judgeDemoBtn: $('judgeDemoBtn'), judgeDemoStatus: $('judgeDemoStatus'), judgeDemoCard: $('judgeDemoCard'),
+    judgeOpening: $('judgeOpening'), judgeZero: $('judgeZero'), judgeIk: $('judgeIk'), judgePlan: $('judgePlan'),
+    judgeRisk: $('judgeRisk'), judgeSelfTests: $('judgeSelfTests'), judgeVerdict: $('judgeVerdict')
   };
 
   const state = {
@@ -650,8 +653,273 @@
     }
   }
 
+  // ---------- 30s judge demo ----------
+  // Every stage calls the same functions the controls call and reports what
+  // the engine returned. No number in the proof card is stored or expected.
+  const JUDGE_BASE_TURN = 0.15;
+  const JUDGE_STEP_MS = 3200;
+  const JUDGE_SCRUB_MS = 700;
+  const JUDGE_SCRUB_STEPS = 4;
+  const JUDGE_CELLS = ['judgeOpening', 'judgeZero', 'judgeIk', 'judgePlan', 'judgeRisk', 'judgeSelfTests'];
+  let judgeTimers = [];
+  let judgeRun = 0;
+  let judgeRecord = null;
+
+  function judgeReducedMotion() {
+    try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+    catch (e) { return false; }
+  }
+  function judgeClearTimers() {
+    judgeTimers.forEach(id => clearTimeout(id));
+    judgeTimers = [];
+  }
+  function judgeStatus(text) { els.judgeDemoStatus.textContent = text; }
+  function judgeCell(id, text) { els[id].textContent = text; }
+  function judgeStopPlayback() {
+    // The same end state the play loop leaves behind.
+    state.playing = false;
+    els.playBtn.setAttribute('aria-pressed', 'false');
+    els.playBtn.textContent = 'Play';
+  }
+  function judgeShowPose(q) {
+    // The preset menu's own path: set the joint vector, then redraw everything.
+    judgeStopPlayback();
+    state.q = q.slice(0, state.robot.dof);
+    while (state.q.length < state.robot.dof) state.q.push(0);
+    state.plan = null;
+    syncSliders();
+    syncPresetSelect();
+    render();
+  }
+  function judgeRisk(q) {
+    return K.singularityRisk(state.robot, q, { reach: reachOf(state.robot) });
+  }
+  function judgeRiskText(risk) {
+    return 'manipulability ' + fmt(risk.manipulability, 4) + ', risk ' + risk.level + ' ' + fmt(risk.score, 2);
+  }
+  function judgeOpeningQ() { return startupPose(state.robotName, state.robot.dof); }
+
+  function judgeStageOpening() {
+    const q = judgeOpeningQ();
+    judgeShowPose(q);
+    const preset = K.getPreset(STARTUP_PRESET[state.robotName]);
+    const sing = K.detectSingularity(state.robot, q);
+    const risk = judgeRisk(q);
+    const name = preset ? preset.label : 'Opening pose';
+    judgeRecord.opening = { singular: sing.singular, level: risk.level };
+    judgeCell('judgeOpening', name + ' on ' + state.robotName + ': ' +
+      (sing.singular ? 'singular (' + sing.type + ')' : 'regular') + ', ' + judgeRiskText(risk) + '.');
+    return 'opening pose ' + name + ', ' + (sing.singular ? 'singular' : 'regular');
+  }
+
+  function judgeStageZero() {
+    const q = K.zeros(state.robot.dof);
+    judgeShowPose(q);
+    const sing = K.detectSingularity(state.robot, q);
+    const risk = judgeRisk(q);
+    const kind = sing.singular ? (sing.type === 'wrist' ? 'Wrist singularity' : 'Boundary singularity') : 'Not flagged singular';
+    judgeRecord.zero = { singular: sing.singular, level: risk.level };
+    judgeCell('judgeZero', 'Zero pose: ' + kind + ', ' + judgeRiskText(risk) + '.');
+    return 'zero pose, ' + kind.toLowerCase();
+  }
+
+  function judgeStageIk() {
+    const seed = judgeOpeningQ();
+    judgeShowPose(seed);
+    // A target one small turn of the base joint away from a known pose. Its
+    // joint vector stays inside the limits, so the target is reachable.
+    const link = state.robot.links[0];
+    const turn = seed[0] + JUDGE_BASE_TURN <= link.hi ? JUDGE_BASE_TURN : -JUDGE_BASE_TURN;
+    const near = seed.slice();
+    near[0] = Math.max(link.lo, Math.min(link.hi, near[0] + turn));
+    const pose = K.endPose(state.robot, near);
+    const rpy = K.matToEuler(pose.R);
+    els.tgtX.value = fmt(pose.t[0], 6); els.tgtY.value = fmt(pose.t[1], 6); els.tgtZ.value = fmt(pose.t[2], 6);
+    els.tgtRoll.value = fmt(rpy.roll, 6); els.tgtPitch.value = fmt(rpy.pitch, 6); els.tgtYaw.value = fmt(rpy.yaw, 6);
+    state.lastIk = null;
+    solveIk();
+    const ik = state.lastIk ? state.lastIk.result : null;
+    const moved = K.norm(K.vecSub(pose.t, K.endPose(state.robot, seed).t));
+    const converged = !!(ik && ik.converged);
+    judgeRecord.ik = { converged: converged };
+    judgeCell('judgeIk', converged
+      ? 'Converged in ' + ik.iterations + ' iterations, residual ' + fmt(ik.error, 6) +
+        ', to a target ' + fmt(moved, 3) + ' m from the opening pose.'
+      : 'Did not converge to a target ' + fmt(moved, 3) + ' m away: ' +
+        (els.errorStatus.hidden ? els.statusLine.textContent : els.errorStatus.textContent));
+    return 'inverse kinematics, ' + (converged ? 'converged in ' + ik.iterations + ' iterations' : 'not converged');
+  }
+
+  function judgeProfilePath(plan) {
+    // The same risk call the risk strip paints, sampled along the whole path.
+    const samples = plan.sampleRange(64);
+    let peak = null, critical = 0, firstCritical = null, lastCritical = null;
+    for (const s of samples) {
+      const r = judgeRisk(s.q);
+      if (!peak || r.score > peak.score) peak = { score: r.score, level: r.level, t: s.t };
+      if (r.level === 'critical') {
+        critical += 1;
+        if (firstCritical === null) firstCritical = s.t;
+        lastCritical = s.t;
+      }
+    }
+    return { samples: samples.length, peak: peak, critical: critical, firstCritical: firstCritical, lastCritical: lastCritical };
+  }
+
+  function judgeStagePlan() {
+    els.wpSelect.value = 'home-pick-place';
+    planPickPlace();
+    const plan = state.plan;
+    if (!plan || !els.errorStatus.hidden) {
+      throw new Error(els.errorStatus.hidden ? 'the planner returned no path' : els.errorStatus.textContent);
+    }
+    let landing = 0;
+    for (const seg of plan.segments) {
+      const end = plan.sample(seg.t1).q;
+      landing = Math.max(landing, Math.max.apply(null, end.map((v, i) => Math.abs(v - seg.to[i]))));
+    }
+    const profile = judgeProfilePath(plan);
+    judgeRecord.plan = {
+      segments: plan.segments.length, landing: landing, profile: profile,
+      stopAt: plan.segments.length > 1 ? plan.segments[plan.segments.length - 2].t1 : plan.totalTime
+    };
+    judgeCell('judgePlan', plan.segments.length + ' segments over ' + fmt(plan.totalTime, 2) +
+      ' s, ending on every waypoint to within ' + landing.toExponential(1) + '.');
+    judgeCell('judgeRisk', 'Peak risk ' + profile.peak.level + ' ' + fmt(profile.peak.score, 2) + ' at ' +
+      fmt(profile.peak.t, 2) + ' s. ' + (profile.critical
+        ? profile.critical + ' of ' + profile.samples + ' samples read critical, first at ' + fmt(profile.firstCritical, 2) +
+          ' s and last at ' + fmt(profile.lastCritical, 2) + ' s.'
+        : 'No sample reads critical.'));
+    return 'quintic path planned, ' + plan.segments.length + ' segments';
+  }
+
+  function judgeStageScrub(k) {
+    const rec = judgeRecord;
+    if (!state.plan || !rec.plan) throw new Error('the planned path is no longer loaded');
+    // Stop on the last waypoint before the return leg, which is the home pose.
+    const t = rec.plan.stopAt * k / JUDGE_SCRUB_STEPS;
+    applyPlanTime(t);
+    const risk = judgeRisk(state.q);
+    if (k === JUDGE_SCRUB_STEPS) {
+      judgeCell('judgeRisk', els.judgeRisk.textContent + ' The scrub stops at ' + fmt(t, 2) + ' s, where risk reads ' +
+        risk.level + ' ' + fmt(risk.score, 2) + '.');
+    }
+    return 'scrubbing the path, ' + fmt(t, 2) + ' s of ' + fmt(state.plan.totalTime, 2) + ' s, risk ' + risk.level + ' ' + fmt(risk.score, 2);
+  }
+
+  function judgeStageSelfTests() {
+    const rep = K.runSelfTests(state.robot);
+    judgeRecord.selfTests = { passed: rep.passed, total: rep.total, failed: rep.failed };
+    judgeCell('judgeSelfTests', rep.passed + ' of ' + rep.total + ' passed on ' + rep.robot + '.' +
+      (rep.failed ? ' Failed: ' + rep.results.filter(t => !t.ok).map(t => t.name).join('; ') + '.' : ''));
+    return 'self-tests, ' + rep.passed + ' of ' + rep.total + ' passed';
+  }
+
+  function judgeScript() {
+    const steps = [
+      { ms: JUDGE_STEP_MS, run: judgeStageOpening },
+      { ms: JUDGE_STEP_MS, run: judgeStageZero },
+      { ms: JUDGE_STEP_MS, run: judgeStageIk },
+      { ms: 1400, run: judgeStagePlan }
+    ];
+    for (let k = 1; k <= JUDGE_SCRUB_STEPS; k += 1) steps.push({ ms: JUDGE_SCRUB_MS, run: () => judgeStageScrub(k) });
+    steps.push({ ms: 0, run: judgeStageSelfTests });
+    return steps;
+  }
+
+  function judgeChecks() {
+    const r = judgeRecord;
+    return [
+      ['the opening pose is not singular', !!r.opening && r.opening.singular === false],
+      ['the zero pose is flagged singular and reads critical', !!r.zero && r.zero.singular === true && r.zero.level === 'critical'],
+      ['inverse kinematics converges', !!r.ik && r.ik.converged === true],
+      ['the planned path lands on every waypoint', !!r.plan && r.plan.landing < 1e-9],
+      ['the risk peak is located along the path', !!r.plan && !!r.plan.profile && Number.isFinite(r.plan.profile.peak.score)],
+      ['the in-page self-tests pass', !!r.selfTests && r.selfTests.total > 0 && r.selfTests.failed === 0]
+    ];
+  }
+
+  function judgeAbort(reason) {
+    if (!judgeRecord || !judgeRecord.running) return;
+    judgeRun += 1;
+    judgeClearTimers();
+    judgeRecord.running = false;
+    els.judgeDemoBtn.textContent = 'Run 30s Judge Demo';
+    judgeStatus(reason + ' The card keeps the steps that completed.');
+  }
+
+  function judgeFail(index, err) {
+    judgeRun += 1;
+    judgeClearTimers();
+    if (judgeRecord) judgeRecord.running = false;
+    els.judgeDemoBtn.textContent = 'Run 30s Judge Demo';
+    const reason = 'Demo stopped at step ' + (index + 1) + ': ' + (err && err.message ? err.message : err);
+    els.judgeVerdict.textContent = 'REVIEW: ' + reason + '.';
+    els.judgeVerdict.className = 'judge-verdict review';
+    judgeStatus(reason + ' The card keeps the steps that completed.');
+  }
+
+  function judgeFinish(run) {
+    const rec = judgeRecord;
+    if (!rec || run !== judgeRun) return;
+    const checks = judgeChecks();
+    const missed = checks.filter(c => !c[1]).map(c => c[0]);
+    const pass = checks.length - missed.length;
+    judgeRun += 1;
+    judgeClearTimers();
+    rec.running = false;
+    els.judgeVerdict.textContent = (missed.length ? 'REVIEW' : 'PASS') + ' ' + pass + ' of ' + checks.length +
+      ' computed checks on ' + state.robotName + '.' + (missed.length ? ' Not met: ' + missed.join('; ') + '.' : '');
+    els.judgeVerdict.className = 'judge-verdict ' + (missed.length ? 'review' : 'pass');
+    els.judgeDemoBtn.textContent = 'Run 30s Judge Demo';
+    updateHash();
+    judgeStatus('Proof complete: ' + pass + ' of ' + checks.length + ' checks passed. The path stays loaded for Play or the scrubber.');
+  }
+
+  function judgeAdvance(run, pace) {
+    const rec = judgeRecord;
+    while (rec && run === judgeRun && rec.next < rec.steps.length) {
+      const index = rec.next;
+      const step = rec.steps[index];
+      rec.next += 1;
+      let note;
+      try { note = step.run(); }
+      catch (e) { judgeFail(index, e); return; }
+      judgeStatus('Step ' + (index + 1) + ' of ' + rec.steps.length + ': ' + note + '.');
+      if (pace) {
+        judgeTimers.push(setTimeout(() => judgeAdvance(run, true), step.ms));
+        return;
+      }
+    }
+    judgeFinish(run);
+  }
+
+  function runJudgeDemo() {
+    if (judgeRecord && judgeRecord.running) {
+      // A second press skips the remaining pauses and completes the proof.
+      judgeClearTimers();
+      judgeAdvance(judgeRun, false);
+      return;
+    }
+    judgeRun += 1;
+    const run = judgeRun;
+    judgeClearTimers();
+    judgeRecord = { running: true, next: 0, steps: judgeScript(), opening: null, zero: null, ik: null, plan: null, selfTests: null };
+    JUDGE_CELLS.forEach(id => { judgeCell(id, 'Waiting for this step.'); });
+    els.judgeVerdict.textContent = 'Measuring: no verdict yet.';
+    els.judgeVerdict.className = 'judge-verdict';
+    els.judgeDemoCard.hidden = false;
+    els.judgeDemoBtn.textContent = 'Skip to the full proof';
+    judgeStatus('Running: every step uses the same engine calls as the controls.');
+    judgeAdvance(run, !judgeReducedMotion());
+  }
+
   // ---------- wiring ----------
-  els.robotSelect.addEventListener('change', () => setRobot(els.robotSelect.value));
+  els.judgeDemoBtn.addEventListener('click', runJudgeDemo);
+  els.robotSelect.addEventListener('change', () => {
+    judgeAbort('Demo stopped: the robot was changed by hand.');
+    setRobot(els.robotSelect.value);
+  });
   els.presetSelect.addEventListener('change', () => {
     const p = K.getPreset(els.presetSelect.value);
     if (p && p.robot === state.robotName) {

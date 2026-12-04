@@ -14,6 +14,12 @@ no build step, no packages and no network requests.
   carry, UR5e reach or SCARA park) that is not singular. **Home (zero)**
   returns to the zero pose, which is singular on all three robots and reads
   critical on the risk monitor.
+- Press **Run 30s Judge Demo** for a guided run through the same engine calls
+  the controls use: the opening pose, the singular zero pose, an inverse
+  kinematics solve, the pick-and-place path with its risk profile, a scrub
+  along that path and the self-test battery. A live proof card reports what
+  each step returned and closes with a pass or review verdict over six
+  computed checks. Press the button again to skip the remaining pauses.
 - Pick a robot arm: PUMA-560 and a UR5e-class arm (6 revolute joints each),
   or SCARA-4 (2 revolute, 1 prismatic, 1 revolute). Drive each joint slider
   or apply one of eight shipped pose presets.
