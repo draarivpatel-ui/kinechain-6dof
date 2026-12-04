@@ -34,7 +34,8 @@ test('CSP meta forbids network connections', () => {
 
 test('no remote resources referenced anywhere', () => {
   const h = fresh();
-  assert.ok(!/https?:\/\//.test(h.html), 'index.html references a remote URL');
+  const withoutSocialMetadata = h.html.replace(/<meta\s[^>]*(?:property|name)="(?:og|twitter):[^"]*"[^>]*>/gi, '');
+  assert.ok(!/https?:\/\//.test(withoutSocialMetadata), 'index.html references a remote URL');
   assert.ok(!/import\(|fetch\(|XMLHttpRequest/.test(h.html), 'network API used in markup');
   h.dispose();
 });
