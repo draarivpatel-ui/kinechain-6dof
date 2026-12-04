@@ -115,6 +115,7 @@
       input.addEventListener('input', () => {
         state.q[i] = Number(input.value);
         out.textContent = fmt(state.q[i]);
+        syncPresetSelect();
         state.plan = null;
         render();
         updateHash();
@@ -145,6 +146,30 @@
       if (p.robot !== state.robotName) continue;
       sel.appendChild(opt(p.id, p.label));
     }
+  }
+
+  // Every robot opens on a bent preset pose. The zero pose is singular on
+  // each shipped robot, so it made a misleading first picture.
+  const STARTUP_PRESET = { 'PUMA-560': 'ready', 'UR5e': 'ur5-reach', 'SCARA-4': 'scara-park' };
+
+  function startupPose(name, dof) {
+    const p = K.getPreset(STARTUP_PRESET[name]);
+    if (!p || p.robot !== name) return K.zeros(dof);
+    const q = p.q.slice(0, dof);
+    while (q.length < dof) q.push(0);
+    return q;
+  }
+
+  // Name the shipped pose the joint vector equals, or Custom when it matches
+  // none. Call it after every pose change that does not come from the preset
+  // select, so the control never keeps naming a pose the arm has left.
+  function syncPresetSelect() {
+    const match = K.PRESETS.find(p => p.robot === state.robotName && p.q.length === state.robot.dof &&
+      p.q.every((v, i) => Math.abs(v - state.q[i]) < 1e-9));
+    els.presetSelect.value = match ? match.id : 'custom';
+    els.presetNote.textContent = match
+      ? 'Preset ' + match.label + ' applied to ' + state.robotName + '.'
+      : 'Sliders drive the joint vector directly.';
   }
 
   // ---------- canvas drawing ----------
@@ -333,7 +358,7 @@
     els.statusLine.className = 'status-line' + (sing.singular || col.collided || risk.level === 'warning' || risk.level === 'critical' ? ' warn' : ' ok');
     els.statusLine.textContent =
       (sing.singular ? 'Singular configuration (' + sing.type + '), sigma min ' + fmt(svs[0], 4) + '. ' : 'Pose is regular. ') +
-      (risk.level === 'warning' || risk.level === 'critical' ? 'Risk ' + risk.level + ': ' + risk.message + '. ' : '') +
+      (risk.level === 'warning' || risk.level === 'critical' ? 'Risk ' + risk.level + ': ' + risk.message.replace(/\.$/, '') + '. ' : '') +
       (col.collided ? 'Obstacle contact on link ' + col.collisions[0].link + '. ' : '') +
       'Highest joint utilisation: j' + (worst + 1) + ' at ' + fmt(util[worst] * 100, 0) + '%.';
     els.sideReadout.textContent = 'frames: ' + fk.frames.map(f => '(' + fmt(f.t[0], 2) + ',' + fmt(f.t[1], 2) + ',' + fmt(f.t[2], 2) + ')').join('  ');
@@ -374,7 +399,7 @@
   function setRobot(name) {
     state.robotName = name;
     state.robot = K.getRobot(name);
-    state.q = K.zeros(state.robot.dof);
+    state.q = startupPose(name, state.robot.dof);
     state.plan = null;
     state.lastIk = null;
     state.lastSeq = null;
@@ -382,6 +407,7 @@
     els.playBtn.setAttribute('aria-pressed', 'false');
     els.playBtn.textContent = 'Play';
     buildPresets();
+    syncPresetSelect();
     buildSliders();
     refreshUrdf();
     render();
@@ -425,6 +451,7 @@
       render();
       if (result.converged) {
         syncSliders();
+        syncPresetSelect();
         els.statusLine.className = 'status-line ok';
         els.statusLine.textContent = 'IK converged in ' + result.iterations + ' iterations, residual ' + fmt(result.error, 6) + '.';
       } else {
@@ -465,6 +492,7 @@
     const s = state.plan.sample(Math.min(Math.max(0, t), state.plan.totalTime));
     state.q = s.q.slice();
     syncSliders();
+    syncPresetSelect();
     els.scrubOut.textContent = fmt(t, 2) + ' s';
     render();
     drawRiskStrip(t);
@@ -636,11 +664,12 @@
     els.presetNote.textContent = p && p.id !== 'custom' ? 'Preset ' + p.label + ' applied to ' + state.robotName + '.' : 'Sliders drive the joint vector directly.';
     updateHash();
   });
-  els.homeBtn.addEventListener('click', () => { state.q = K.zeros(state.robot.dof); state.plan = null; syncSliders(); render(); updateHash(); });
+  els.homeBtn.addEventListener('click', () => { state.q = K.zeros(state.robot.dof); state.plan = null; syncSliders(); syncPresetSelect(); render(); updateHash(); });
   els.randBtn.addEventListener('click', () => {
     state.q = state.robot.links.map(l => l.lo + Math.random() * (l.hi - l.lo));
     state.plan = null;
     syncSliders();
+    syncPresetSelect();
     render();
     updateHash();
   });
@@ -792,7 +821,11 @@
           renderSeqList();
         }
         if (hashState.mode && els.seqMode) els.seqMode.value = hashState.mode;
+        syncPresetSelect();
         render();
+        // setRobot wrote the default state into the address bar. Write the
+        // restored state back, so a reload or a copied link keeps the bookmark.
+        updateHash();
       }
       els.engineBadge.textContent = 'engine ready, ' + Object.keys(K.ROBOTS).length + ' robots';
       els.footNote.textContent = 'KineChain engine ' + (K.VERSION || 'local') + ', ' + K.PRESETS.length + ' presets';

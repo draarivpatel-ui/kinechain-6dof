@@ -55,6 +55,44 @@ test('preset select is filtered to the active robot', () => {
   h.dispose();
 });
 
+test('a fresh load opens on a bent pose that is not singular', () => {
+  const h = fresh();
+  assert.equal(h.get('presetSelect').value, 'ready');
+  assert.match(h.get('presetNote').textContent, /Ready carry/);
+  assert.equal(h.get('statSing').textContent, 'none');
+  assert.notEqual(h.get('riskPill').textContent, 'critical');
+  const q = h.get('jointSliders').querySelectorAll('input[type="range"]').map(s => Number(s.value));
+  assert.ok(q.some(v => v !== 0), 'the arm should start bent, not at the zero pose');
+  h.dispose();
+});
+
+test('every robot opens on its own pose that is not singular', () => {
+  const h = fresh();
+  for (const [robot, preset] of [['UR5e', 'ur5-reach'], ['SCARA-4', 'scara-park'], ['PUMA-560', 'ready']]) {
+    h.get('robotSelect').value = robot;
+    h.get('robotSelect').dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(h.get('presetSelect').value, preset, robot);
+    assert.equal(h.get('statSing').textContent, 'none', robot);
+    assert.notEqual(h.get('riskPill').textContent, 'critical', robot);
+  }
+  h.dispose();
+});
+
+test('the preset control stops naming a preset once the arm leaves it', () => {
+  const h = fresh();
+  h.get('homeBtn').click();
+  assert.equal(h.get('presetSelect').value, 'custom');
+  assert.match(h.get('presetNote').textContent, /Sliders drive/);
+  h.get('presetSelect').value = 'reach';
+  h.get('presetSelect').dispatchEvent({ type: 'change', bubbles: true });
+  assert.equal(h.get('presetSelect').value, 'reach');
+  const slider = h.get('j1');
+  slider.value = String(Number(slider.value) + 0.1);
+  slider.dispatchEvent({ type: 'input', bubbles: true });
+  assert.equal(h.get('presetSelect').value, 'custom');
+  h.dispose();
+});
+
 test('six joint sliders render for PUMA', () => {
   const h = fresh();
   assert.equal(h.get('jointSliders').querySelectorAll('input[type="range"]').length, 6);
@@ -112,12 +150,14 @@ test('preset applies a named pose', () => {
 
 test('singularity stat shows wrist at the zero pose', () => {
   const h = fresh();
+  h.get('homeBtn').click();
   assert.equal(h.get('statSing').textContent, 'wrist');
   h.dispose();
 });
 
 test('target=current fills inputs from FK', () => {
   const h = fresh();
+  h.get('homeBtn').click();
   h.get('targetFromPoseBtn').click();
   assert.equal(Number(h.get('tgtX').value).toFixed(3), '0.864');
   h.dispose();

@@ -115,3 +115,22 @@ test('hash waypoint dwell values restore into the sequencer list', () => {
   assert.match(h.get('seqList').textContent, /hold 1\.5s/);
   h.dispose();
 });
+
+test('a restored bookmark keeps its pose in the address bar', () => {
+  const h = fresh('#r=PUMA-560&q=0.5,0.5,0.5,0.5,0.5,0.5');
+  assert.match(h.sandbox.location.hash, /q=0\.5,0\.5,0\.5,0\.5,0\.5,0\.5/);
+  assert.equal(h.get('presetSelect').value, 'custom');
+  h.dispose();
+});
+
+test('reloading the address written on first load restores the startup pose and its preset name', () => {
+  const first = fresh('');
+  const written = first.sandbox.location.hash;
+  const sliders = first.get('jointSliders').querySelectorAll('input[type="range"]').map(s => s.value);
+  first.dispose();
+  const again = fresh(written);
+  assert.deepEqual(again.get('jointSliders').querySelectorAll('input[type="range"]').map(s => s.value), sliders);
+  assert.equal(again.get('presetSelect').value, 'ready');
+  assert.equal(again.sandbox.location.hash, written);
+  again.dispose();
+});

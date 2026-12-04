@@ -217,9 +217,15 @@ test('planning an unreachable waypoint warns honestly', () => {
 // ---------- risk monitor ----------
 test('risk pill and bar update with the pose', () => {
   const h = fresh();
-  // PUMA zero pose is singular: critical.
+  // A fresh load opens on the bent Ready carry preset, below the critical band.
+  assert.equal(h.get('presetSelect').value, 'ready');
+  assert.notEqual(h.get('riskPill').textContent, 'critical');
+  // The PUMA zero pose is singular: critical.
+  h.get('homeBtn').click();
   assert.equal(h.get('riskPill').textContent, 'critical');
   assert.match(h.get('riskBar').style.width, /100/);
+  assert.match(h.get('statusLine').textContent, /Risk critical: .*degraded\. Highest/);
+  assert.doesNotMatch(h.get('statusLine').textContent, /\.\./);
   h.get('presetSelect').value = 'folded';
   h.event(h.get('presetSelect'), 'change');
   assert.notEqual(h.get('riskPill').textContent, 'critical');

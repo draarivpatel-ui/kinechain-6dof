@@ -10,6 +10,10 @@ no build step, no packages and no network requests.
 
 ## The workbench
 
+- Open on a working pose. Each robot starts on a bent shipped preset (Ready
+  carry, UR5e reach or SCARA park) that is not singular. **Home (zero)**
+  returns to the zero pose, which is singular on all three robots and reads
+  critical on the risk monitor.
 - Pick a robot arm: PUMA-560 and a UR5e-class arm (6 revolute joints each),
   or SCARA-4 (2 revolute, 1 prismatic, 1 revolute). Drive each joint slider
   or apply one of eight shipped pose presets.
@@ -86,8 +90,9 @@ Run the test suite (Node 22+, no packages to install):
 npm test
 ```
 
-Verified in a Linux CI / headless Node test environment: 384 tests, 384 passing, 0 failures with Node v26.13.1 and
-npm 11.20.0. These are Node tests; UI coverage uses DOM and Canvas doubles,
+The suite has 389 tests. On December 4, 2026 all 389 passed with 0 failures on
+Node v26.8.1, and GitHub Actions runs the same suite on every push. These are
+Node tests; UI coverage uses DOM and Canvas doubles,
 not a real browser. The suite covers transform
 and quaternion identities, forward kinematics against hand-checked poses,
 Jacobian analytical versus central finite-difference parity below 1e-5,
@@ -95,7 +100,10 @@ manipulability properties, singularity detection at elbow and wrist
 alignments, IK convergence and joint limits, cubic spline and trapezoidal
 boundary conditions, waypoint IK chaining, dwell holds, floor-clearance
 and collision flags, deterministic export checksums, URL hash recovery,
-URDF structural validation, malformed-input hardening, deterministic export metadata, and page-level accessibility invariants.
+URDF structural validation, malformed-input hardening, deterministic export
+metadata, the opening pose of every robot, the preset control after the arm
+leaves a preset, a bookmark keeping its pose in the address bar, and
+page-level accessibility invariants.
 
 The URDF exporter is validated for lightweight XML tag structure and DH-row
 recovery inside this project. That is not independent ROS semantic
@@ -124,6 +132,8 @@ them. On an unprivileged Ubuntu 24.04 Linux CI image,
 the no-sudo bootstrap downloads `libnspr4`, `libnss3` and `libasound2t64`
 with `apt-get download`, extracts them with `dpkg-deb` into a local root,
 and prepends that root's `usr/lib/x86_64-linux-gnu` to `LD_LIBRARY_PATH`.
+
+Submission copy for judges is in [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md).
 
 ## License
 
